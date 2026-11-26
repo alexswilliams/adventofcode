@@ -1,20 +1,17 @@
 package ec2026.day11
 
 import common.*
-import kotlinx.collections.immutable.toPersistentList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
+import kotlinx.collections.immutable.*
+import kotlinx.coroutines.*
 
 private val example = loadFilesToLines("ec2026/day11", "example1.txt", "example2.txt", "example3a.txt", "example3b.txt")
 private val puzzle = loadFilesToLines("ec2026/day11", "input1.txt", "input2.txt", "input3.txt")
 
 internal fun main() {
     Day11.assertCorrect()
-    benchmark(10) { part1(puzzle[0]) } // 6.1ms
-    benchmark(1) { part2(puzzle[1]) } // 187.5ms
-    benchmark(1) { part3(puzzle[2]) } // 12.7s
+    benchmark(10) { part1(puzzle[0]) } // 2.2ms mac
+    benchmark(1) { part2(puzzle[1]) } // 139.6ms mac
+    benchmark(1) { part3(puzzle[2]) } // 972.0ms parallel mac
 }
 
 internal object Day11 : Challenge {
@@ -47,7 +44,7 @@ private fun part1(input: List<String>): Int {
     val withShortcuts = (0..<portalCount).sumOf { start ->
         (0..<portalCount).sumOf { end ->
             if (start == end) return@sumOf 0
-            val seen = mutableSetOf(start)
+            val seen = BooleanArray(portalCount)
             val work = TreeQueue(start to 0)
             while (true) {
                 val (distance, position) = work.pollEntry()!!
@@ -151,12 +148,16 @@ private fun part3(input: List<String>): Int {
     val extraLinkPossibilities = allPermutationsOfLinks()
     val spacing = portalCount / 8
 
-    val withShortcuts = extraLinkPossibilities.withIndex().minOf { (index, links) ->
-        (0..<spacing).minOf { offset ->
-            val actualLinks = links.flatMap { (a, b) -> listOf((a * spacing + offset) to (b * spacing + offset), (b * spacing + offset) to (a * spacing + offset)) }
-            val newShortcuts = shortcuts.plus(actualLinks).groupBy { it.first }
-            sumOfDistances(newShortcuts)
-        }
+    val withShortcuts = runBlocking(Dispatchers.Default) {
+        extraLinkPossibilities.withIndex().map { (index, links) ->
+            async {
+                (0..<spacing).minOf { offset ->
+                    val actualLinks = links.flatMap { (a, b) -> listOf((a * spacing + offset) to (b * spacing + offset), (b * spacing + offset) to (a * spacing + offset)) }
+                    val newShortcuts = shortcuts.plus(actualLinks).groupBy { it.first }
+                    sumOfDistances(newShortcuts)
+                }
+            }
+        }.awaitAll().min()
     }
 
     return withoutShortcuts - withShortcuts
