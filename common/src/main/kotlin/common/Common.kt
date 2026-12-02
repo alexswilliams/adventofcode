@@ -551,6 +551,14 @@ fun CharSequence.frequency2(): List<Pair<Char, Int>> {
     return result
 }
 
+
+inline fun String.indexOfFirst(startIndex: Int, predicate: (Char) -> Boolean): Int {
+    for (index in startIndex..lastIndex)
+        if (predicate(this[index]))
+            return index
+    return -1
+}
+
 inline fun IntArray.sumOfIndexed(selector: (index: Int, e: Int) -> Int): Int {
     var sum = 0
     var index = 0
