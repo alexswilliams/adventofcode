@@ -6,8 +6,8 @@ private val puzzle = loadFiles("aoc2026/day2", "input.txt").single()
 
 internal fun main() {
     Day2.assertCorrect()
-    benchmark { part1(puzzle) } // 45.8µs
-    benchmark { part2(puzzle) } // 16.2µs
+    benchmark { part1(puzzle) } // 12.2µs
+    benchmark { part2(puzzle) } // 14.6µs
 }
 
 internal object Day2 : Challenge {
@@ -29,10 +29,19 @@ internal object Day2 : Challenge {
 
 private val TRAVEL_DISTANCES = mapOf('r' to 0, 'o' to 1, 'y' to 2, 'g' to 3, 'b' to 4, 'v' to 5)
 
-private fun part1(input: String): Int =
-    ("r$input").mapTo(ArrayList(input.length + 1)) { TRAVEL_DISTANCES[it]!! }
-        .zipWithNext { current, next -> next - current + (if (next <= current) 6 else 0) }
-        .sum()
+// This is a sum of differences, so the middle terms cancel out - you only need to count the number of
+// times you pass the start of the cycle (and then adjust for the offset of the last value in the list.)
+private fun part1(input: String): Int {
+    var timesPastStart = 0
+    var last = 0 // the sequence starts at 'r', which is 0 in the map above
+    for (nextColour in input) {
+        val current = TRAVEL_DISTANCES[nextColour]!!
+        if (current <= last)
+            timesPastStart++
+        last = current
+    }
+    return timesPastStart * 6 + last
+}
 
 
 // This is the order repeated twice, reversed.  You can always start at the current colour and take a run
@@ -45,7 +54,7 @@ private fun part2(input: String): Int {
     val frequencies = input.frequency2()
     val coloursInInput = frequencies.map { it.first }
 
-    fun sumDistance(
+    tailrec fun sumDistance(
         thisColour: Char,
         coloursUsed: MutableList<Char> = ArrayList(),
         total: Int = 0
@@ -53,8 +62,8 @@ private fun part2(input: String): Int {
         if (coloursUsed.size == coloursInInput.size) return total
 
         val startIndex = REVERSED_COLOUR_ORDER.indexOf(thisColour)
-        val nextColourIndex = REVERSED_COLOUR_ORDER.indexOfFirst(startIndex) { it in coloursInInput && it !in coloursUsed } - startIndex
-        val nextColour = REVERSED_COLOUR_ORDER[startIndex + nextColourIndex]
+        val nextColourPenalty = REVERSED_COLOUR_ORDER.indexOfFirst(startIndex) { it in coloursInInput && it !in coloursUsed } - startIndex
+        val nextColour = REVERSED_COLOUR_ORDER[startIndex + nextColourPenalty]
         val nextColourFrequency = frequencies.first { it.first == nextColour }.second
         coloursUsed.add(nextColour)
 
@@ -63,7 +72,7 @@ private fun part2(input: String): Int {
             coloursUsed = coloursUsed,
             // The total steps taken for this colour is (steps needed to transition INTO the colour) + (6 * the number of repetitions of that colour)
             // where "repetitions" is (frequency-1).
-            total = total + (6 - nextColourIndex) + (nextColourFrequency - 1) * 6
+            total = total + (6 - nextColourPenalty) + ((nextColourFrequency - 1) * 6)
         )
     }
 
