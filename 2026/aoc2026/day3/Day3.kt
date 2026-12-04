@@ -15,7 +15,7 @@ private val puzzle = loadFilesToGrids("aoc2026/day3", "input.txt").single()
 internal fun main() {
     Day3.assertCorrect()
     benchmark { part1(puzzle) } // 128.1µs
-    benchmark(100) { part2(puzzle) } // 6.4ms
+    benchmark { part2(puzzle) } // 5.7ms
 }
 
 internal object Day3 : Challenge {
@@ -61,18 +61,24 @@ private fun part1(input: Grid): Int {
     }
 }
 
-private fun part2(input: Grid): Int =
-    input.allLocationOf('#').sumOf { startCorner ->
+private fun part2(input: Grid): Int {
+    val allTrees = input.allLocationOf('#')
+    return allTrees.sumOf { startCorner ->
         val emptyColsToLeft = startCorner.col()
         val emptyColsToRight = input.width - startCorner.col() - 1
         val emptyColsBelow = input.height - startCorner.row() - 1
         val maxSideH = min(emptyColsToRight, emptyColsBelow)
-        (1..maxSideH).sumOf { sideH ->
-            val maxSideV = min(emptyColsBelow - sideH, emptyColsToLeft)
-            (0..maxSideV).count { sideV ->
-                input.at(startCorner.plusCol(sideH).plusRow(sideV)) == '#' &&
-                        input.at(startCorner.plusCol(sideH - sideV).plusRow(sideV + sideH)) == '#' &&
-                        input.at(startCorner.minusCol(sideV).plusRow(sideH)) == '#'
+        allTrees.asSequence()
+            .filter {
+                val maxSideV = min(emptyColsBelow - (it.col() - startCorner.col()), emptyColsToLeft)
+                it.col() in (startCorner.col() + 1)..(startCorner.col() + maxSideH) &&
+                        it.row() in (startCorner.row())..(startCorner.row() + maxSideV)
+            }.count { corner2 ->
+                val sideH = corner2.col() - startCorner.col()
+                val sideV = corner2.row() - startCorner.row()
+                val corner3 = startCorner.plusCol(sideH - sideV).plusRow(sideV + sideH)
+                val corner4 = startCorner.minusCol(sideV).plusRow(sideH)
+                input.at(corner3) == '#' && input.at(corner4) == '#'
             }
-        }
     }
+}
