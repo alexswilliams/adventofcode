@@ -51,6 +51,7 @@ private fun part1(input: Grid): Int {
     return allTrees.sumOf { topLeft ->
         val topRow = topLeft.row()
         val leftCol = topLeft.col()
+        // for each tree, find all subsequent trees on that row; that gives you a side length, from which you can work out the other two corners.
         treesByRow[topRow]!!.count { topRight -> // assumption - faster to iterate trees than to iterate every column
             if (topRight.col() > leftCol && topRight.col() - leftCol <= input.height - topRow - 1) {
                 val rightCol = topRight.col()
@@ -63,19 +64,27 @@ private fun part1(input: Grid): Int {
 
 private fun part2(input: Grid): Int {
     val allTrees = input.allLocationOf('#')
+    // For each tree, count all other trees that could form a "sheered" square with the start corner as the top-most (or top-left) corner.
+    // (Sure, the side vectors are all rotations of each other, but I think the actual transformation is more like a sheer)
     return allTrees.sumOf { startCorner ->
+        // The trees that could form the second corner fall into a (clipped) triangle down and to the right.
+        // The distance of the start corner from the grid edges impacts how far the square could be sheered - for example, if the first
+        // corner is right up against the left-hand edge then no sheering is possible at all, as the bottom left corner would be off the grid.
+        // Similar arguments apply to the right hand edge and the distance from the bottom.
         val emptyColsToLeft = startCorner.col()
         val emptyColsToRight = input.width - startCorner.col() - 1
         val emptyColsBelow = input.height - startCorner.row() - 1
-        val maxSideH = min(emptyColsToRight, emptyColsBelow)
+        // Represent the sheer as a horizontal component, and a vertical component.
+        val maxSheerHoriz = min(emptyColsToRight, emptyColsBelow)
         allTrees.asSequence()
             .filter {
-                val maxSideV = min(emptyColsBelow - (it.col() - startCorner.col()), emptyColsToLeft)
-                it.col() in (startCorner.col() + 1)..(startCorner.col() + maxSideH) &&
-                        it.row() in (startCorner.row())..(startCorner.row() + maxSideV)
+                val maxSheerVert = min(emptyColsBelow - (it.col() - startCorner.col()), emptyColsToLeft)
+                it.col() in (startCorner.col() + 1)..(startCorner.col() + maxSheerHoriz) &&
+                        it.row() in (startCorner.row())..(startCorner.row() + maxSheerVert)
             }.count { corner2 ->
                 val sideH = corner2.col() - startCorner.col()
                 val sideV = corner2.row() - startCorner.row()
+                // For each tree in the triangle of candidate trees, work out the other two corners, and see if they exist in the grid
                 val corner3 = startCorner.plusCol(sideH - sideV).plusRow(sideV + sideH)
                 val corner4 = startCorner.minusCol(sideV).plusRow(sideH)
                 input.at(corner3) == '#' && input.at(corner4) == '#'

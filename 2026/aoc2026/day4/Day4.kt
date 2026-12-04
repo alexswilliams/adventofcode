@@ -8,7 +8,7 @@ private val puzzle = loadFilesToLines("aoc2026/day4", "input.txt").single()
 internal fun main() {
     Day4.assertCorrect()
     benchmark { part1(puzzle) } // 732.3µs
-    benchmark { part2(puzzle) } // 831.0µs
+    benchmark { part2(puzzle) } // 822.5µs
 }
 
 internal object Day4 : Challenge {
@@ -25,10 +25,11 @@ internal object Day4 : Challenge {
 private fun part1(input: List<String>): Int =
     input.sumOf { line ->
         val lettersByIndex = line.withIndex().filterNot { it.value == '?' }.associateBy({ it.index }) { it.value }
-        if (lettersByIndex.isEmpty()) return@sumOf 1
-        (1..line.length).first { stride ->
+        (1..line.length).first { stride -> // You don't have to find the actual repeating string, just its length...
             lettersByIndex.entries.all { (index, targetChar) ->
-                IntProgression.fromClosedRange(index, line.length, stride)
+                // For each non-? letter, when you iterate the rest of the string at multiples of the pattern length,
+                // ensure that, you only encounter that same letter, or ?.
+                IntProgression.fromClosedRange(index, line.length + 1, stride)
                     .all { testIndex ->
                         val testChar = lettersByIndex[testIndex]
                         testChar == null || testChar == targetChar
