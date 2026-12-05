@@ -7,8 +7,8 @@ private val puzzle = loadFiles("aoc2026/day5", "input.txt").single()
 
 internal fun main() {
     Day5.assertCorrect()
-    benchmark { part1(puzzle) } // 37.5µs
-    benchmark { part2(puzzle) } // 1,3ms
+    benchmark { part1(puzzle) } // 28.5µs
+    benchmark { part2(puzzle) } // 894.7µs
 }
 
 internal object Day5 : Challenge {
@@ -53,20 +53,35 @@ private fun part2(input: String): Int {
     return results.sumOf { if (it == -1) 0 else it }
 }
 
+
 private fun pushButton(button: Button, display: Int): Int = when (button) {
     Button.Bksp -> display / 10
-    Button.Oct -> display.toString(8).toInt()
+    Button.Oct -> decToOct(display)
     is Button.Num -> display * button.p10Mul + button.number
     is Button.Mul -> display * button.number
     is Button.Div -> display / button.number
-    is Button.Swap -> display.toString().replace(button.find, button.replace).toInt()
+    is Button.Swap -> replaceDigits(display, button)
 }
+
+private fun replaceDigits(display: Int, button: Button.Swap): Int {
+    var input = display
+    var result = 0
+    var multiplier = 1
+    do {
+        val remainder = input % 10
+        result += multiplier * if (remainder == button.find) button.replace else remainder
+        input /= 10
+        multiplier *= 10
+    } while (input > 0)
+    return result
+}
+
 
 private sealed interface Button {
     data class Num(val number: Int, val p10Mul: Int) : Button
     data class Mul(val number: Int) : Button
     data class Div(val number: Int) : Button
-    data class Swap(val find: Char, val replace: Char) : Button
+    data class Swap(val find: Int, val replace: Int) : Button
     object Oct : Button
     object Bksp : Button
 }
@@ -79,7 +94,7 @@ private fun parseInput(input: String): List<Button> {
             it.length == 1 -> Button.Num(it.toInt(), Math.powExact(10, it.length))
             it[0] == '*' -> Button.Mul(it.toIntFromIndex(1))
             it[0] == '/' -> Button.Div(it.toIntFromIndex(1))
-            else -> Button.Swap(it[0], it[3])
+            else -> Button.Swap(it[0].digitToInt(), it[3].digitToInt())
         }
     }
 }
