@@ -26,6 +26,7 @@ private fun part1(input: String): Int {
     val buttons = parseInput(input)
     val results = mutableSetOf(0)
     fun pushButtons(buttonsPushed: Int = 1, display: Int = 0) {
+        // Try each button down to depth three, and let the call stack handle the state management
         if (buttonsPushed > 3) return
         buttons.forEach { button ->
             val newDisplay = pushButton(button, display)
@@ -41,8 +42,11 @@ private fun part2(input: String): Int {
     val buttons = parseInput(input)
     val results = IntArray(10_000) { -1 }
     fun pushButtons(display: Int = 0) {
+        // There's possibly something you could do with cycles or patterns forming, given how restricted the input is.
+        // However, it's faster (and tbh I want to live my Saturday not in front of a screen) to just descend until you go out of range or encounter a state you've seen before.
         buttons.forEach { button ->
             val newDisplay = pushButton(button, display)
+            // Once you reach a display value that you've already seen, there's no point expanding it again.  This is what prunes the search space into something manageable.
             if (newDisplay <= 9999 && results[newDisplay] == -1) {
                 results[newDisplay] = newDisplay
                 pushButtons(newDisplay)
@@ -64,6 +68,7 @@ private fun pushButton(button: Button, display: Int): Int = when (button) {
 }
 
 private fun replaceDigits(display: Int, button: Button.Swap): Int {
+    // playing with registers and division is faster than converting to a string and doing .replace
     var input = display
     var result = 0
     var multiplier = 1
