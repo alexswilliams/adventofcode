@@ -46,7 +46,7 @@ internal object Day3 : Challenge {
 
 
 private fun part1(input: Grid): Int {
-    val allTrees = input.allLocationOf('#')
+    val allTrees = input.allLocationOf('#', input.height * 32)
     val treesByRow = allTrees.groupBy { it.row() }
     return allTrees.sumOf { topLeft ->
         val topRow = topLeft.row()
@@ -63,7 +63,7 @@ private fun part1(input: Grid): Int {
 }
 
 private fun part2(input: Grid): Int {
-    val allTrees = input.allLocationOf('#')
+    val allTrees = input.allLocationOf('#', input.height * 32)
     // For each tree, count all other trees that could form a "sheered" square with the start corner as the top-most (or top-left) corner.
     // (Sure, the side vectors are all rotations of each other, but I think the actual transformation is more like a sheer)
     return allTrees.sumOf { startCorner ->

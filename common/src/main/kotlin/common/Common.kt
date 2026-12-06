@@ -46,8 +46,8 @@ fun Grid.locationOf(ch: Char): Location1616 {
     return startRowIndex by16 this[startRowIndex].indexOf(ch)
 }
 
-fun Grid.allLocationOf(ch: Char): List<Location1616> {
-    return this.mapCartesianNotNull { row, col, char -> if (char == ch) row by16 col else null }
+fun Grid.allLocationOf(ch: Char, initialSize: Int = this.size * 10): List<Location1616> {
+    return this.mapCartesianNotNull(initialSize) { row, col, char -> if (char == ch) row by16 col else null }
 }
 
 fun Grid.countLocationsOf(ch: Char): Int {
@@ -623,8 +623,8 @@ inline fun <R> Collection<String>.mapCartesianNotNull(transform: (row: Int, col:
     return result
 }
 
-inline fun <R> Grid.mapCartesianNotNull(transform: (row: Int, col: Int, char: Char) -> R?): List<R> {
-    val result = ArrayList<R>(this.size * 10)
+inline fun <R> Grid.mapCartesianNotNull(initialSize: Int = this.size * 10, transform: (row: Int, col: Int, char: Char) -> R?): List<R> {
+    val result = ArrayList<R>(initialSize)
     this.forEachIndexed { rowNum, row ->
         row.forEachIndexed { colNum, c ->
             val transformed = transform(rowNum, colNum, c)
