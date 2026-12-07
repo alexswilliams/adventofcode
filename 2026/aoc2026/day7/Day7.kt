@@ -7,7 +7,7 @@ private val puzzle = loadFilesToLines("aoc2026/day7", "input.txt").single()
 
 internal fun main() {
     Day7.assertCorrect()
-    benchmark { part1(puzzle) } // 113.2µs
+    benchmark { part1(puzzle) } // 56.6µs
     benchmark { part2(puzzle) } // µs
 }
 
@@ -22,34 +22,32 @@ internal object Day7 : Challenge {
 
 
 private fun part1(input: List<String>): String {
-    val instructions = buildMap {
-        input.forEach { line ->
-            val (name, location) = line.split(" is ", limit = 2)
-            put(name, location)
-        }
-    }
+    val instructions = input
+        .associateByTo(HashMap(input.size * 2)) { it.subSequence(0, it.indexOf(' ')) }
 
-    fun resolveLocation(location: String): Location {
+    fun resolveLocation(location: CharSequence): Location {
+        val inStart = location.length + 4
         val instruction = instructions[location]!!
-        if (instruction.startsWith('a')) {
-            val commaIndex = instruction.indexOf(',', startIndex = 4)
-            return instruction.toIntFromIndex(commaIndex + 1) by instruction.toIntFromIndex(3)
+        return when {
+            instruction[inStart] == 'a' -> {
+                val commaIndex = instruction.indexOf(',', startIndex = inStart + 4)
+                instruction.toIntFromIndex(commaIndex + 1) by instruction.toIntFromIndex(inStart + 3)
+            }
+
+            instruction[inStart] == 'b' -> {
+                val aEnd = instruction.indexOf(' ', startIndex = inStart + 8)
+                val locA = resolveLocation(instruction.subSequence(inStart + 8, aEnd))
+                val locB = resolveLocation(instruction.subSequence(aEnd + 5, instruction.length))
+                ((locA.row() + locB.row()) / 2) by ((locA.col() + locB.col()) / 2)
+            }
+
+            else -> {
+                val offsetCol = instruction.toIntFromIndex(inStart + 0)
+                val offsetRow = instruction.toIntFromIndex(instruction.indexOf(',', startIndex = inStart + 2) + 1)
+                val locTarget = resolveLocation(instruction.substring(instruction.lastIndexOf(' ') + 1))
+                (locTarget.row() + offsetRow) by (locTarget.col() + offsetCol)
+            }
         }
-        if (instruction.startsWith('b')) {
-            val (_, a, _, b) = instruction.split(' ', limit = 4)
-            val locA = resolveLocation(a)
-            val locB = resolveLocation(b)
-            val row = (locA.row() + locB.row()) / 2
-            val col = (locA.col() + locB.col()) / 2
-            return row by col
-        }
-        val commaIndex = instruction.indexOf(',', startIndex = 2)
-        val offsetCol = instruction.toIntFromIndex(0)
-        val offsetRow = instruction.toIntFromIndex(commaIndex + 1)
-        val lastSpaceIndex = instruction.lastIndexOf(' ')
-        val target = instruction.substring(lastSpaceIndex + 1)
-        val locTarget = resolveLocation(target)
-        return (locTarget.row() + offsetRow) by (locTarget.col() + offsetCol)
     }
     return resolveLocation("SHOVEL")
         .let { "${it.col()},${it.row()}" }

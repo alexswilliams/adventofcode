@@ -473,9 +473,9 @@ inline fun <R> String.splitForEachRange(
     body(this@splitForEachRange, currentOffset, lastIndex)
 }
 
-fun String.toShortFromIndex(startAt: Int) = this.toLongFromIndex(startAt).toShort()
-fun String.toIntFromIndex(startAt: Int) = this.toLongFromIndex(startAt).toInt()
-fun String.toLongFromIndex(startAt: Int): Long {
+fun CharSequence.toShortFromIndex(startAt: Int) = this.toLongFromIndex(startAt).toShort()
+fun CharSequence.toIntFromIndex(startAt: Int) = this.toLongFromIndex(startAt).toInt()
+fun CharSequence.toLongFromIndex(startAt: Int): Long {
     var currentOffset = startAt
     val endAt = this.lastIndex
     var value = 0L
