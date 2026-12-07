@@ -482,6 +482,7 @@ fun String.toLongFromIndex(startAt: Int): Long {
     var char = this[startAt]
     val isNegative = char == '-'
     if (isNegative) char = this[++currentOffset]
+    if (char == '+') char = this[++currentOffset]
     if (char !in '0'..'9') throw Exception("Invalid digit")
     do {
         value = value * 10 + (char - '0')
@@ -499,6 +500,7 @@ fun CharArray.toLongFromIndex(startAt: Int): Long {
     var char = this[startAt]
     val isNegative = char == '-'
     if (isNegative) char = this[++currentOffset]
+    if (char == '+') char = this[++currentOffset]
     if (char !in '0'..'9') throw Exception("Invalid digit")
     do {
         value = value * 10 + (char - '0')
