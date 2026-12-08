@@ -9,10 +9,8 @@ private val puzzle = loadFilesToLines("aoc2026/day7", "input.txt").single()
 internal fun main() {
     Day7.assertCorrect()
     benchmark { part1(puzzle) } // 56.6µs
-    benchmark(100) { part2(puzzle) } // 7.2ms
+    benchmark { part2(puzzle) } // 2.2ms
 }
-
-private const val PRINT_DOT_OUTPUT = false
 
 internal object Day7 : Challenge {
     override fun assertCorrect() {
@@ -28,6 +26,8 @@ private fun part1(input: List<String>): String {
     val instructions = input
         .associateByTo(HashMap(input.size * 2)) { it.subSequence(0, it.indexOf(' ')) }
 
+    // The graph of references between points for part 1 forms a perfect tree, with no repetition - so just DFS the tree.
+    // There's a load of calculating character offsets rather than parsing with .split(), to prevent string allocations
     fun resolveLocation(location: CharSequence): Location {
         val inStart = location.length + 4
         val instruction = instructions[location]!!
@@ -58,166 +58,142 @@ private fun part1(input: List<String>): String {
 
 
 private fun part2(input: List<String>): String {
-    val fixedPointRules = HashMap<CharSequence, Instruction.Fixed>()
-    val nonFixedPointRules = ArrayList<Instruction>()
+    // Good grief, this puzzle.
+    // The broad idea is to start by reading all the known points into fixedPoints, all the relative
+    // rules into relativeRules, and use:
+    // - the puzzle's rules (detecting offsets with one fixed point to derive the other; detecting
+    //   midpoints with two fixed points to derive the third) and noting these down as new fixed points.
+    // - graph transformations (detecting pairs of midpoints that share two of the same points to
+    //   equate the third; detecting pairs of midpoints separated by pairs of offsets to derive a
+    //   "shifted equivalence") and bypassing these constructs with a new synthetic offset rule.
+    // The expectation is that after enough rounds of applying these modifications, the location of
+    // the X rule will become known organically.
+    val fixedPoints = HashMap<CharSequence, Instruction.Fixed>(input.size * 2)
+    val relativeRules = ArrayList<Instruction>(input.size) // this can't be a map as some rules have duplicate locations
+
     input.forEach { line ->
         when (val instruction = parseLine(line)) {
-            is Instruction.Fixed -> fixedPointRules[instruction.location] = instruction
-            is Instruction.Offset -> nonFixedPointRules.add(instruction)
-            is Instruction.Midpoint -> nonFixedPointRules.add(instruction)
+            is Instruction.Fixed -> fixedPoints[instruction.location] = instruction
+            is Instruction.Offset -> relativeRules.add(instruction)
+            is Instruction.Midpoint -> relativeRules.add(instruction)
         }
     }
-    val offsetNodes = HashMap<CharSequence, MutableList<Instruction.Offset>>()
-    nonFixedPointRules.forEach { rule ->
+    // Set up some useful references - the graph transformations will need to know about which
+    // locations have offset or midpoint rules referencing them.
+    // Assumption: These transformations never meaningfully overlap, and so they can be generated
+    // ahead of the main loop, even though the offsets are added to.
+    val offsetExtents = HashMap<CharSequence, MutableList<Instruction.Offset>>()
+    relativeRules.forEach { rule ->
         if (rule is Instruction.Offset) {
-            offsetNodes.computeIfAbsent(rule.location) { ArrayList() }.add(rule)
-            offsetNodes.computeIfAbsent(rule.target) { ArrayList() }.add(rule)
+            offsetExtents.computeIfAbsent(rule.location) { ArrayList() }.add(rule)
+            offsetExtents.computeIfAbsent(rule.target) { ArrayList() }.add(rule)
         }
     }
-    val extentNodes = HashMap<CharSequence, MutableList<Instruction.Midpoint>>()
-    nonFixedPointRules.forEach { rule ->
-        if (rule is Instruction.Midpoint) {
-            extentNodes.computeIfAbsent(rule.pointA) { ArrayList() }.add(rule)
-            extentNodes.computeIfAbsent(rule.pointB) { ArrayList() }.add(rule)
+    val midpointExtents = buildMap {
+        relativeRules.forEach { rule ->
+            if (rule is Instruction.Midpoint) {
+                computeIfAbsent(rule.pointA) { ArrayList() }.add(rule)
+                computeIfAbsent(rule.pointB) { ArrayList() }.add(rule)
+            }
         }
     }
-
+    val midpointExtentsIntersectingOffsetExtents = buildMap {
+        relativeRules.forEach { rule ->
+            if (rule is Instruction.Midpoint && rule.pointA in offsetExtents && rule.pointB in offsetExtents) {
+                computeIfAbsent(rule.pointA) { ArrayList() }.add(rule)
+                computeIfAbsent(rule.pointB) { ArrayList() }.add(rule)
+            }
+        }
+    }
 
     var changed: Boolean
+    fun addSyntheticOffset(a: CharSequence, b: CharSequence, offset: () -> Instruction.Offset) {
+        val hasOffset = offsetExtents[a]?.any { it.target == b || it.location == b } ?: false
+        if (!hasOffset) {
+            val equivalence = offset()
+            relativeRules.add(equivalence).also { changed = true }
+            offsetExtents.computeIfAbsent(a) { ArrayList() }.add(equivalence)
+            offsetExtents.computeIfAbsent(b) { ArrayList() }.add(equivalence)
+        }
+    }
+
     do {
         changed = false
-        val iter = nonFixedPointRules.iterator()
-        iter.forEachRemaining { rule ->
+        relativeRules.iterator().forEachRemaining { rule ->
             when (rule) {
                 is Instruction.Fixed -> throw IllegalStateException()
                 is Instruction.Offset -> {
-                    val l = fixedPointRules[rule.location]
-                    val t = fixedPointRules[rule.target]
-                    if (l == null && t != null) {
-                        fixedPointRules[rule.location] = Instruction.Fixed(rule.location, t.col + rule.colOffset, t.row + rule.rowOffset)
-                        changed = true
-                    } else if (l != null && t == null) {
-                        fixedPointRules[rule.target] = Instruction.Fixed(rule.target, l.col - rule.colOffset, l.row - rule.rowOffset)
-                        changed = true
-                    }
+                    val l = fixedPoints[rule.location]
+                    val t = fixedPoints[rule.target]
+                    if (l == null && t != null) fixedPoints[rule.location] = Instruction.Fixed(rule.location, t.col + rule.colOffset, t.row + rule.rowOffset).also { changed = true }
+                    if (l != null && t == null) fixedPoints[rule.target] = Instruction.Fixed(rule.target, l.col - rule.colOffset, l.row - rule.rowOffset).also { changed = true }
                 }
 
                 is Instruction.Midpoint -> {
-                    val l = fixedPointRules[rule.location]
-                    val a = fixedPointRules[rule.pointA]
-                    val b = fixedPointRules[rule.pointB]
-                    if (l == null && a != null && b != null) {
-                        fixedPointRules[rule.location] = Instruction.Fixed(rule.location, (a.col + b.col) / 2, (a.row + b.row) / 2)
-                        changed = true
-                    } else if (l != null && a == null && b != null) {
-                        fixedPointRules[rule.pointA] = Instruction.Fixed(rule.pointA, 2 * l.col - b.col, 2 * l.row - b.row)
-                        changed = true
-                    } else if (l != null && a != null && b == null) {
-                        fixedPointRules[rule.pointB] = Instruction.Fixed(rule.pointB, 2 * l.col - a.col, 2 * l.row - a.row)
-                        changed = true
-                    }
+                    val l = fixedPoints[rule.location]
+                    val a = fixedPoints[rule.pointA]
+                    val b = fixedPoints[rule.pointB]
+                    if (l == null && a != null && b != null) fixedPoints[rule.location] = Instruction.Fixed(rule.location, (a.col + b.col) / 2, (a.row + b.row) / 2).also { changed = true }
+                    if (l != null && a == null && b != null) fixedPoints[rule.pointA] = Instruction.Fixed(rule.pointA, 2 * l.col - b.col, 2 * l.row - b.row).also { changed = true }
+                    if (l != null && a != null && b == null) fixedPoints[rule.pointB] = Instruction.Fixed(rule.pointB, 2 * l.col - a.col, 2 * l.row - a.row).also { changed = true }
                 }
             }
         }
 
-        // Remove equivalences for identical Midpoints where one is fixed and the other is currently unknown
-        extentNodes.values.forEach { nodes ->
-            nodes.forEach { sideA ->
-                nodes.firstOrNull { sideB ->
-                    sideA != sideB &&
-                            ((sideA.pointA == sideB.pointA && sideA.pointB == sideB.pointB) ||
-                                    (sideA.pointA == sideB.pointB && sideA.pointB == sideB.pointA))
-                }?.also { symmetricNode ->
-                    val hasOffset = offsetNodes[sideA.location]?.any { it.target == symmetricNode.location || it.location == symmetricNode.location } ?: false
-                    if (!hasOffset) {
-                        val equivalence = Instruction.Offset(sideA.location, 0, 0, symmetricNode.location)
-                        nonFixedPointRules.add(equivalence).also { changed = true }
-                        offsetNodes.computeIfAbsent(sideA.location) { ArrayList() }.add(equivalence)
-                        offsetNodes.computeIfAbsent(symmetricNode.location) { ArrayList() }.add(equivalence)
-                    }
-                }
+        // Add a 0-weight offset for identical Midpoints where one has a fixed location and the other's location is currently unknown
+        midpointExtents.iterator().forEachRemaining { (_, midpointsTouchingA) ->
+            midpointsTouchingA.forEach { mid1 ->
+                midpointsTouchingA
+                    .firstOrNull { mid2 -> mid1 !== mid2 && ((mid1.pointA == mid2.pointA && mid1.pointB == mid2.pointB) || (mid1.pointA == mid2.pointB && mid1.pointB == mid2.pointA)) }
+                    ?.also { mid2 -> addSyntheticOffset(mid1.location, mid2.location) { Instruction.Offset(mid1.location, 0, 0, mid2.location) } }
             }
         }
 
-        // Remove equivalences for identical Midpoints where the middles and one side are the same, and one of the different ends is known
-        extentNodes.values.forEach { nodes ->
-            nodes.forEach { sideA ->
-                nodes.firstOrNull { sideB ->
-                    sideB != sideA && sideB.location == sideA.location &&
-                            ((sideA.pointA == sideB.pointA && sideA.pointB != sideB.pointB) ||
-                                    (sideA.pointB == sideB.pointB && sideA.pointA != sideB.pointA) ||
-                                    (sideA.pointA == sideB.pointB && sideA.pointB != sideB.pointA) ||
-                                    (sideA.pointB == sideB.pointA && sideA.pointA != sideB.pointB))
-                }?.also { sideB ->
-                    val differentExtentSideA = if (sideA.pointA == sideB.pointA || sideA.pointA == sideB.pointB) sideA.pointB else sideA.pointA
-                    val differentExtentSideB = if (sideB.pointA == sideA.pointA || sideB.pointA == sideA.pointB) sideB.pointB else sideB.pointA
-                    val hasOffset = offsetNodes[differentExtentSideA]?.any { it.target == differentExtentSideB || it.location == differentExtentSideB } ?: false
-                    if (!hasOffset) {
-                        val equivalence = Instruction.Offset(differentExtentSideA, 0, 0, differentExtentSideB)
-                        nonFixedPointRules.add(equivalence).also { changed = true }
-                        offsetNodes.computeIfAbsent(differentExtentSideA) { ArrayList() }.add(equivalence)
-                        offsetNodes.computeIfAbsent(differentExtentSideB) { ArrayList() }.add(equivalence)
+        // Add a 0-weight offset for the trailing legs of identical Midpoints where the location and one end are the same, and one of the different ends is already fixed
+        midpointExtents.iterator().forEachRemaining { (_, nodes) ->
+            nodes.forEach { mid1 ->
+                nodes
+                    .firstOrNull { mid2 ->
+                        mid2 !== mid1 && mid2.location == mid1.location &&
+                                ((mid1.pointA == mid2.pointA && mid1.pointB != mid2.pointB) || (mid1.pointB == mid2.pointB && mid1.pointA != mid2.pointA) ||
+                                        (mid1.pointA == mid2.pointB && mid1.pointB != mid2.pointA) || (mid1.pointB == mid2.pointA && mid1.pointA != mid2.pointB))
                     }
-                }
+                    ?.also { mid2 ->
+                        val oppositeExtent1 = if (mid1.pointA == mid2.pointA || mid1.pointA == mid2.pointB) mid1.pointB else mid1.pointA
+                        val oppositeExtent2 = if (mid2.pointA == mid1.pointA || mid2.pointA == mid1.pointB) mid2.pointB else mid2.pointA
+                        addSyntheticOffset(oppositeExtent1, oppositeExtent2) { Instruction.Offset(oppositeExtent1, 0, 0, oppositeExtent2) }
+                    }
             }
         }
 
-        //
-        val extentNodesWithOffsets = HashMap<CharSequence, MutableList<Instruction.Midpoint>>()
-        nonFixedPointRules.forEach { rule ->
-            if (rule is Instruction.Midpoint && rule.pointA in offsetNodes && rule.pointB in offsetNodes) {
-                extentNodesWithOffsets.computeIfAbsent(rule.pointA) { ArrayList() }.add(rule)
-                extentNodesWithOffsets.computeIfAbsent(rule.pointB) { ArrayList() }.add(rule)
-            }
-        }
-        extentNodesWithOffsets.values.forEach { nodes ->
-            nodes.forEach { midpoint1 ->
-                val offsetsFromPointA = offsetNodes[midpoint1.pointA]!!
-                val offsetsFromPointB = offsetNodes[midpoint1.pointB]!!
-                offsetsFromPointA.forEach { offsetFromA ->
-                    val oppositeEndA = if (midpoint1.pointA == offsetFromA.location) offsetFromA.target else offsetFromA.location
-                    // just offsets generally, not guaranteed to be joining two midpoint targets
-                    extentNodesWithOffsets[oppositeEndA]
-                        ?.find { candidate ->
-                            val oppositeEndB = if (oppositeEndA == candidate.pointA) candidate.pointB else candidate.pointA
-                            offsetsFromPointB.any { it.location == oppositeEndB || it.target == oppositeEndB }
+        // Add an offset bypassing any combinations of pairs-of-midpoints with pairs-of-offsets that would form a parallelogram.
+        midpointExtentsIntersectingOffsetExtents.iterator().forEachRemaining { (_, nodes) ->
+            nodes.forEach { mid1 ->
+                val offsetsFromMid1A = offsetExtents[mid1.pointA]!!
+                val offsetsFromMid1B = offsetExtents[mid1.pointB]!!
+                offsetsFromMid1A.forEach { offsetFromMid1A ->
+                    val mid2A = if (mid1.pointA == offsetFromMid1A.location) offsetFromMid1A.target else offsetFromMid1A.location
+                    // offsetFromMid1A could be any offset, it's not guaranteed to be joining two midpoint targets
+                    midpointExtentsIntersectingOffsetExtents[mid2A]
+                        ?.find { mid2 ->
+                            val mid2B = if (mid2A == mid2.pointA) mid2.pointB else mid2.pointA
+                            offsetsFromMid1B.any { it.location == mid2B || it.target == mid2B }
                         }
-                        ?.also { midpoint2 ->
-                            val hasOffset = offsetNodes[midpoint1.location]?.any { it.target == midpoint2.location || it.location == midpoint2.location } ?: false
-                            if (!hasOffset) {
-                                val direction = if (offsetFromA.location == midpoint1.pointA) 1 else -1
-                                val offset = Instruction.Offset(midpoint1.location, offsetFromA.colOffset * direction, offsetFromA.rowOffset * direction, midpoint2.location)
-                                nonFixedPointRules.add(offset).also { changed = true }
-                                offsetNodes.computeIfAbsent(midpoint1.location) { ArrayList() }.add(offset)
-                                offsetNodes.computeIfAbsent(midpoint2.location) { ArrayList() }.add(offset)
+                        ?.also { mid2 ->
+                            addSyntheticOffset(mid1.location, mid2.location) {
+                                val direction = if (offsetFromMid1A.location == mid1.pointA) 1 else -1
+                                Instruction.Offset(mid1.location, offsetFromMid1A.colOffset * direction, offsetFromMid1A.rowOffset * direction, mid2.location)
                             }
                         }
                 }
             }
         }
-    } while (changed && "X" !in fixedPointRules)
+    } while (changed && "X" !in fixedPoints)
 
-    if (PRINT_DOT_OUTPUT) {
-        println("digraph {")
-        println("overlap = false; node [shape=rectangle];")
-        println("\"X\" [color=red,style=filled];")
-        nonFixedPointRules.forEach { nonFixed ->
-            when (nonFixed) {
-                is Instruction.Fixed -> throw IllegalStateException()
-                is Instruction.Offset -> println("\"${nonFixed.location}\" -> \"${nonFixed.target}\" [label=\"+\"];")
-                is Instruction.Midpoint -> {
-                    println("\"${nonFixed.location}\" -> \"${nonFixed.pointA}\" [label=\"A\"];")
-                    println("\"${nonFixed.location}\" -> \"${nonFixed.pointB}\" [label=\"B\"];")
-                }
-            }
-        }
-        fixedPointRules.keys.forEach { name -> if (name != "X") println("\"$name\" [color=yellow,style=filled];") }
-        println("}")
-    }
-
-    val x = fixedPointRules["X"]!!
+    val x = fixedPoints["X"]!!
     return "${x.col},${x.row}"
 }
+
 
 private sealed interface Instruction {
     val location: CharSequence
