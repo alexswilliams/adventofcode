@@ -664,6 +664,17 @@ inline fun Grid.allLocationsWhere(predicate: (row: Int, col: Int, char: Char) ->
     return result
 }
 
+inline fun Grid.firstLocationWhereOrNull(predicate: (row: Int, col: Int, char: Char) -> Boolean): Location1616? {
+    this.forEachIndexed { rowNum, row ->
+        row.forEachIndexed { colNum, c ->
+            if (predicate(rowNum, colNum, c)) {
+                return rowNum by16 colNum
+            }
+        }
+    }
+    return null
+}
+
 fun String.countOccurrences(s: String): Int {
     var count = 0
     this.indices.forEach { index ->
