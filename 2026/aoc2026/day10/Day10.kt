@@ -10,7 +10,7 @@ private val puzzle = loadFiles("aoc2026/day10", "input.txt").single().split("\n\
 internal fun main() {
     Day10.assertCorrect()
     benchmark { part1(puzzle) } // 157.5µs
-    benchmark { part2(puzzle) } // µs
+    benchmark(100) { part2(puzzle) } // 133.5ms
 }
 
 internal object Day10 : Challenge {
@@ -19,14 +19,14 @@ internal object Day10 : Challenge {
         check(40_356_020_224, "P1 Puzzle") { part1(puzzle) }
 
         check(21 * 16 * 34, "P2 Example") { part2(example) }
-        check(-1, "P2 Puzzle") { part2(puzzle) }
+        check(775617024, "P2 Puzzle") { part2(puzzle) }
     }
 }
 
 
 private fun part1(input: List<Grid>): Long {
     return input.map { grid ->
-//        fillDeadEnds(grid)
+        // pruning dead ends would make this quicker, but would also modify the grid which breaks part 2 (it's mutable and shared between parts), and i cba to fix that :)
         val allRobots = grid.allLocationOf('@')
         val allShelters = grid.allLocationOf('S')
 
@@ -42,43 +42,58 @@ private fun part2(input: List<Grid>): Long {
             // can't fill dead ends, as they can be used to anchor robots while other robots move
             val allRobots = grid.allLocationOf('@')
             val allShelters = grid.allLocationOf('S')
-            async { bfs(allRobots, allShelters, grid).toLong() }
+            async { aStarWithMaxDistanceHeuristic(allRobots, allShelters, grid).toLong() }
         }.awaitAll().product()
     }
 }
 
-private fun bfs(allRobots: List<Location1616>, allShelters: List<Location1616>, grid: Grid): Int {
-    val work = TreeQueue<List<Location1616>>().apply { offer(allRobots, weight = 0) }
-    val visitedStates = HashSet<List<Location1616>>().apply { add(allRobots) }
+
+private fun aStarWithMaxDistanceHeuristic(allRobots: List<Location1616>, allShelters: List<Location1616>, grid: Grid): Int {
+    val distancesToShelter = Array(grid.height) { IntArray(grid.width) { Int.MAX_VALUE } }.apply { allShelters.forEach { set(it, 0) } }
+    val distanceWork = TreeQueue<Location1616>().apply { allShelters.forEach { offer(it, 0) } }
+    while (true) {
+        val (distance, loc) = distanceWork.pollEntry() ?: break
+        val n = loc.minusRow()
+        val s = loc.plusRow()
+        val e = loc.plusCol()
+        val w = loc.minusCol()
+        if (grid.at(n) != '#' && distancesToShelter.at(n) == Int.MAX_VALUE) {
+            distancesToShelter.set(n, distance + 1); distanceWork.offer(n, distance + 1)
+        }
+        if (grid.at(s) != '#' && distancesToShelter.at(s) == Int.MAX_VALUE) {
+            distancesToShelter.set(s, distance + 1); distanceWork.offer(s, distance + 1)
+        }
+        if (grid.at(e) != '#' && distancesToShelter.at(e) == Int.MAX_VALUE) {
+            distancesToShelter.set(e, distance + 1); distanceWork.offer(e, distance + 1)
+        }
+        if (grid.at(w) != '#' && distancesToShelter.at(w) == Int.MAX_VALUE) {
+            distancesToShelter.set(w, distance + 1); distanceWork.offer(w, distance + 1)
+        }
+    }
+
+    val work = TreeQueue<Pair<List<Location1616>, Int>> { locs -> locs.first.maxOf { distancesToShelter.at(it) } }.apply { offer(allRobots to 0, weight = 0) }
+    val visitedStates = HashMap<List<Location1616>, Int>().apply { put(allRobots, 0) }
     do {
-        val (distanceSoFar, robotLocations) = work.pollEntry() ?: throw Error("All routes explored with no solution")
-
-//        println("Robots at distance $distanceSoFar")
-//        allRobots.forEach { grid.set(it, '.') }
-//        robotLocations.forEach { grid.set(it, '@') }
-//        println(grid.render())
-//        robotLocations.forEach { grid.set(it, '.') }
-//        allShelters.forEach { grid.set(it, 'S') }
-
+        val (robotLocations, distanceSoFar) = work.poll() ?: throw Error("All routes explored with no solution")
         if (robotLocations == allShelters)
-            return distanceSoFar.also { println("Found route with distance $it") }
+            return distanceSoFar
 
         val up = buildList(robotLocations.size) { robotLocations.forEach { add(if (grid.at(it.minusRow()) != '#') it.minusRow() else it) } }
         val down = buildList(robotLocations.size) { robotLocations.forEach { add(if (grid.at(it.plusRow()) != '#') it.plusRow() else it) } }
         val left = buildList(robotLocations.size) { robotLocations.forEach { add(if (grid.at(it.minusCol()) != '#') it.minusCol() else it) } }
         val right = buildList(robotLocations.size) { robotLocations.forEach { add(if (grid.at(it.plusCol()) != '#') it.plusCol() else it) } }
 
-        if (up !in visitedStates) {
-            visitedStates.add(up); work.offer(up, distanceSoFar + 1)
+        if ((visitedStates[up] ?: Int.MAX_VALUE) > distanceSoFar + 1) {
+            visitedStates[up] = distanceSoFar + 1; work.offer(up to distanceSoFar + 1, distanceSoFar + 1)
         }
-        if (down !in visitedStates) {
-            visitedStates.add(down); work.offer(down, distanceSoFar + 1)
+        if ((visitedStates[down] ?: Int.MAX_VALUE) > distanceSoFar + 1) {
+            visitedStates[down] = distanceSoFar + 1; work.offer(down to distanceSoFar + 1, distanceSoFar + 1)
         }
-        if (left !in visitedStates) {
-            visitedStates.add(left); work.offer(left, distanceSoFar + 1)
+        if ((visitedStates[left] ?: Int.MAX_VALUE) > distanceSoFar + 1) {
+            visitedStates[left] = distanceSoFar + 1; work.offer(left to distanceSoFar + 1, distanceSoFar + 1)
         }
-        if (right !in visitedStates) {
-            visitedStates.add(right); work.offer(right, distanceSoFar + 1)
+        if ((visitedStates[right] ?: Int.MAX_VALUE) > distanceSoFar + 1) {
+            visitedStates[right] = distanceSoFar + 1; work.offer(right to distanceSoFar + 1, distanceSoFar + 1)
         }
     } while (true)
 }
