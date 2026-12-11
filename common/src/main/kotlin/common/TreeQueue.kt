@@ -44,7 +44,7 @@ class TreeQueue<Element>(initialValues: Iterable<Pair<Element, Int>>, private va
         if (newWeight + offset >= weight) throw UnsupportedOperationException("TreeQueue experienced an increase in key during decrease-key: ${newWeight + offset} ($newWeight), $weight ($oldWeight)")
         val entry = tree.getEntry(weight)
         if (entry != null) {
-            if (entry.value.size == 1)
+            if (entry.value.size == 1 && entry.value.first() == e)
                 tree.deleteEntry(entry)
             else
                 entry.value.remove(e)
