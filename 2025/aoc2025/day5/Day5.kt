@@ -8,7 +8,7 @@ private val puzzle = loadFilesToLines("aoc2025/day5", "input.txt").single()
 internal fun main() {
     Day5.assertCorrect()
     benchmark { part1(puzzle) } // 134.2µs
-    benchmark { part2(puzzle) } // 605.1µs
+    benchmark { part2(puzzle) } // 66.4µs
 }
 
 internal object Day5 : Challenge {

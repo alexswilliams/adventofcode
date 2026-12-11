@@ -7,8 +7,8 @@ private val puzzle = loadFilesToLines("aoc2026/day11", "input.txt").single()
 
 internal fun main() {
     Day11.assertCorrect()
-    benchmark { part1(puzzle) } // 197.3µs
-    benchmark { part2(puzzle) } // 36s !
+    benchmark { part1(puzzle) } // 175.9µs
+    benchmark(500) { part2(puzzle) } // 9.8ms
 }
 
 internal object Day11 : Challenge {
@@ -41,46 +41,63 @@ private fun part1(input: List<String>): Long {
 
 private fun part2(input: List<String>): Long {
     val instructions = parseInput(input)
-
     var ranges = listOf(LongRange(2026, 2026))
-    instructions.reversed().forEachIndexed { index, i ->
-        println(i)
+    for (i in instructions.reversed()) {
         ranges = when (i) {
-            is Instruction.Add -> ranges.map { longRange -> longRange.shiftedUpBy(-i.number) }
-            is Instruction.Subtract -> ranges.map { longRange -> LongRange(i.number - longRange.last, i.number - longRange.first) }
+            is Instruction.Add -> ranges.map { longRange -> LongRange(longRange.first - i.number, longRange.last - i.number) }
+            is Instruction.Subtract -> ranges.reversed().map { longRange -> LongRange(i.number - longRange.last, i.number - longRange.first) }
 
-            is Instruction.SubtractIfLessThan -> {
-                val locationsAboveOrEqualToCutoff = ranges.filter { it.last >= i.condition }.map { it.coerceAtLeast(i.condition) }
-                val locationsAboveShiftLessCutoff = ranges.filter { it.last >= i.number - i.condition + 1 }.map { it.coerceAtLeast(i.number - i.condition + 1) }
-                val transformed = locationsAboveShiftLessCutoff.map { LongRange(i.number - it.last, i.number - it.first) }
-                locationsAboveOrEqualToCutoff + transformed
-            }
+            is Instruction.SubtractIfLessThan -> mergeSort(
+                ranges.coerceAtLeast(i.condition),
+                ranges.coerceAtLeast(i.number - i.condition + 1).map { LongRange(i.number - it.last, i.number - it.first) }.asReversed()
+            )
 
-            is Instruction.SubtractIfGreaterThan -> {
-                val locationsBelowOrEqualToCutoff = ranges.filter { it.first <= i.condition }.map { it.coerceAtMost(i.condition) }
-                val locationsBelowShiftLessCutoff = ranges.filter { it.first <= i.number - i.condition - 1 }.map { it.coerceAtMost(i.number - i.condition - 1) }
-                val transformed = locationsBelowShiftLessCutoff.map { LongRange(i.number - it.last, i.number - it.first) }
-                locationsBelowOrEqualToCutoff + transformed
-            }
+            is Instruction.SubtractIfGreaterThan -> mergeSort(
+                ranges.coerceAtMost(i.condition),
+                ranges.coerceAtMost(i.number - i.condition - 1).map { LongRange(i.number - it.last, i.number - it.first) }.asReversed()
+            )
 
-            is Instruction.AddIfLessThan -> {
-                val locationsAboveOrEqualToCutoff = ranges.filter { it.last >= i.condition }.map { it.coerceAtLeast(i.condition) }
-                val locationsBelowShiftPlusCutoff = ranges.filter { it.first <= i.number + i.condition - 1 }.map { it.coerceAtMost(i.number + i.condition - 1) }
-                val transformed = locationsBelowShiftPlusCutoff.map { LongRange(it.first - i.number, it.last - i.number) }
-                locationsAboveOrEqualToCutoff + transformed
-            }
+            is Instruction.AddIfLessThan -> mergeSort(
+                ranges.coerceAtLeast(i.condition),
+                ranges.coerceAtMost(i.number + i.condition - 1).map { LongRange(it.first - i.number, it.last - i.number) })
 
-            is Instruction.AddIfGreaterThan -> {
-                val locationsBelowOrEqualToCutoff = ranges.filter { it.first <= i.condition }.map { it.coerceAtMost(i.condition) }
-                val locationsAboveShiftPlusCutoff = ranges.filter { it.last >= i.number + i.condition + 1 }.map { it.coerceAtLeast(i.number + i.condition + 1) }
-                val transformed = locationsAboveShiftPlusCutoff.map { LongRange(it.first - i.number, it.last - i.number) }
-                locationsBelowOrEqualToCutoff + transformed
-            }
+            is Instruction.AddIfGreaterThan -> mergeSort(
+                ranges.coerceAtMost(i.condition),
+                ranges.coerceAtLeast(i.number + i.condition + 1).map { LongRange(it.first - i.number, it.last - i.number) })
         }
-        ranges = ranges.mergeAdjacentLongRanges()
-    }
 
+        if (i !is Instruction.Add && i !is Instruction.Subtract)
+            ranges = ranges.mergeAdjacentSortedLongRanges()
+    }
     return ranges.sumOf { it.size }
+}
+
+
+private fun mergeSort(x: List<LongRange>, y: List<LongRange>): List<LongRange> {
+    if (x.isEmpty()) return y
+    if (y.isEmpty()) return x
+    val z = ArrayList<LongRange>(x.size + y.size)
+    val xIter = x.listIterator()
+    val yIter = y.listIterator()
+    var lastX = xIter.next()
+    var lastY = yIter.next()
+    while (true) {
+        if (lastX.first <= lastY.first) {
+            z.add(lastX)
+            if (!xIter.hasNext()) {
+                z.addAll(y.subList(yIter.previousIndex(), y.size))
+                return z
+            }
+            lastX = xIter.next()
+        } else {
+            z.add(lastY)
+            if (!yIter.hasNext()) {
+                z.addAll(x.subList(xIter.previousIndex(), x.size))
+                return z
+            }
+            lastY = yIter.next()
+        }
+    }
 }
 
 

@@ -120,33 +120,10 @@ fun List<String>.splitOnSpaces() = map { it.split(' ') }
 fun List<CharArray>.splitArrayOnSpaces() = map { it.concatToString().split(' ') }
 fun List<String>.asArrayOfCharArrays(): Grid = Array(size) { r -> this[r].toCharArray() }
 
-fun Int.pow(n: Int): Int =
-    when (n) {
-        0 -> 1
-        1 -> this
-        else -> this * this.pow(n - 1)
-    }
+fun Int.pow(n: Int): Int = Math.powExact(this, n)
+fun Long.pow(n: Int): Long = Math.powExact(this, n)
+fun pow2L(n: Int): Long = 1L shl n
 
-val LONG_POW_2 = longArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
-fun pow2L(n: Int): Long =
-    when (n) {
-        in 0..15 -> LONG_POW_2[n]
-        else -> 2L * pow2L(n - 1)
-    }
-
-val INT_POW_2 = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
-fun pow2(n: Int): Int =
-    when (n) {
-        in 0..15 -> INT_POW_2[n]
-        else -> 2 * pow2(n - 1)
-    }
-
-fun Long.pow(n: Int): Long =
-    when (n) {
-        0 -> 1L
-        1 -> this
-        else -> this * this.pow(n - 1)
-    }
 
 fun LongRange.intersecting(other: LongRange) = LongRange(max(first, other.first), min(last, other.last))
 fun LongRange.shiftedUpBy(other: Long) = LongRange(first + other, last + other)
@@ -167,30 +144,42 @@ infix fun LongRange.overlapsOrIsAdjacentTo(other: LongRange) =
 
 fun List<IntRange>.mergeAdjacentIntRanges(): List<IntRange> = this.sortedBy { it.first }.mergeAdjacentSortedIntRanges()
 fun List<IntRange>.mergeAdjacentSortedIntRanges(): List<IntRange> {
+    var i = 0
+    var alreadyMerged = true
+    while (++i < this.lastIndex)
+        if (this[i] overlapsOrIsAdjacentTo this[i + 1]) {
+            alreadyMerged = false
+            break
+        }
+    if (alreadyMerged) return this
     var nulls = 0
     val ranges = Array(this.size) { if (this[it].isEmpty()) null.also { nulls++ } else this[it] }
+    var lastA = -1
     while (true) {
         var aIdx = -1
         var bIdx = -1
-        var a = -1
+        var rangeA: IntRange? = null
+        var rangeB: IntRange? = null
+        var a = lastA
         found@ while (++a < ranges.lastIndex) {
-            if (ranges[a] == null) continue@found
-            var b = -1
+            rangeA = ranges[a] ?: continue@found
+            var b = a
             while (++b <= ranges.lastIndex) {
-                if ((a != b) && ranges[b] != null && ranges[a]!! overlapsOrIsAdjacentTo ranges[b]!!) {
+                rangeB = ranges[b]
+                if (rangeB != null && rangeB.first > rangeA.last + 1) continue@found
+                if (rangeB != null && rangeA overlapsOrIsAdjacentTo rangeB) {
                     aIdx = a
                     bIdx = b
+                    lastA = a - 1
                     break@found
                 }
             }
         }
         if (aIdx == -1) return ranges.filterNotNullTo(ArrayList(ranges.size + 1 - nulls))
-        val aVal = ranges[aIdx]!!
-        val bVal = ranges[bIdx]!!
         ranges[aIdx] = when {
-            aVal fullyContains bVal -> aVal
-            bVal fullyContains aVal -> bVal
-            else -> IntRange(min(aVal.first, bVal.first), max(aVal.last, bVal.last))
+            rangeA!! fullyContains rangeB!! -> rangeA
+            rangeB fullyContains rangeA -> rangeB
+            else -> IntRange(min(rangeA.first, rangeB.first), max(rangeA.last, rangeB.last))
         }
         ranges[bIdx] = null.also { nulls++ }
     }
@@ -198,30 +187,42 @@ fun List<IntRange>.mergeAdjacentSortedIntRanges(): List<IntRange> {
 
 fun List<LongRange>.mergeAdjacentLongRanges(): List<LongRange> = this.sortedBy { it.first }.mergeAdjacentSortedLongRanges()
 fun List<LongRange>.mergeAdjacentSortedLongRanges(): List<LongRange> {
+    var i = 0
+    var alreadyMerged = true
+    while (++i < this.lastIndex)
+        if (this[i] overlapsOrIsAdjacentTo this[i + 1]) {
+            alreadyMerged = false
+            break
+        }
+    if (alreadyMerged) return this
     var nulls = 0
     val ranges = Array(this.size) { if (this[it].isEmpty()) null.also { nulls++ } else this[it] }
+    var lastA = -1
     while (true) {
         var aIdx = -1
         var bIdx = -1
-        var a = -1
+        var rangeA: LongRange? = null
+        var rangeB: LongRange? = null
+        var a = lastA
         found@ while (++a < ranges.lastIndex) {
-            if (ranges[a] == null) continue@found
+            rangeA = ranges[a] ?: continue@found
             var b = a
             while (++b <= ranges.lastIndex) {
-                if (ranges[b] != null && ranges[a]!! overlapsOrIsAdjacentTo ranges[b]!!) {
+                rangeB = ranges[b]
+                if (rangeB != null && rangeB.first > rangeA.last + 1) continue@found
+                if (rangeB != null && rangeA overlapsOrIsAdjacentTo rangeB) {
                     aIdx = a
                     bIdx = b
+                    lastA = a - 1
                     break@found
                 }
             }
         }
         if (aIdx == -1) return ranges.filterNotNullTo(ArrayList(ranges.size + 1 - nulls))
-        val aVal = ranges[aIdx]!!
-        val bVal = ranges[bIdx]!!
         ranges[aIdx] = when {
-            aVal fullyContains bVal -> aVal
-            bVal fullyContains aVal -> bVal
-            else -> LongRange(min(aVal.first, bVal.first), max(aVal.last, bVal.last))
+            rangeA!! fullyContains rangeB!! -> rangeA
+            rangeB fullyContains rangeA -> rangeB
+            else -> LongRange(min(rangeA.first, rangeB.first), max(rangeA.last, rangeB.last))
         }
         ranges[bIdx] = null.also { nulls++ }
     }
@@ -236,6 +237,35 @@ fun List<IntRange>.clampTo(minInclusive: Int, maxInclusive: Int) = this
             else -> IntRange(it.first.coerceAtLeast(minInclusive), it.last.coerceAtMost(maxInclusive))
         }
     }
+
+
+// Precondition: the list of long ranges must be sorted by start, and have no overlapping element
+fun List<LongRange>.coerceAtLeast(minimumIncl: Long): List<LongRange> {
+    if (isEmpty()) return this
+    var minIndex = this.binarySearch(0, size) { it.last.compareTo(minimumIncl) }
+    if (minIndex < 0) minIndex = -(minIndex + 1)
+    val desired = subList(minIndex, size)
+    if (desired.isEmpty()) return desired
+    if (desired.first().first >= minimumIncl) return desired
+    val modified = ArrayList(desired)
+    modified[0] = modified[0].coerceAtLeast(minimumIncl)
+    return modified
+}
+
+// Precondition: the list of long ranges must be sorted by start, and have no overlapping element
+fun List<LongRange>.coerceAtMost(maximumIncl: Long): List<LongRange> {
+    if (isEmpty()) return this
+    var maxIndex = this.binarySearch(0, size) { it.first.compareTo(maximumIncl) }
+    if (maxIndex < 0) maxIndex = -(maxIndex + 1) - 1
+    if (maxIndex == -1) return emptyList()
+    val desired = subList(0, maxIndex + 1)
+    if (desired.isEmpty()) return desired
+    if (desired.last().last <= maximumIncl) return desired
+    val modified = ArrayList(desired)
+    modified[modified.lastIndex] = modified.last().coerceAtMost(maximumIncl)
+    return modified
+}
+
 
 val IntRange.size: Int get() = this.last - this.first + 1
 val LongRange.size: Long get() = this.last - this.first + 1
