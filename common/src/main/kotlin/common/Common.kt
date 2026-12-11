@@ -152,6 +152,8 @@ fun LongRange.intersecting(other: LongRange) = LongRange(max(first, other.first)
 fun LongRange.shiftedUpBy(other: Long) = LongRange(first + other, last + other)
 fun LongRange.keepingAbove(lowerBoundExcl: Long) = first.coerceAtLeast(lowerBoundExcl + 1)..last
 fun LongRange.keepingBelow(upperBoundExcl: Long) = first..<last.coerceAtMost(upperBoundExcl)
+fun LongRange.coerceAtLeast(lowerBoundIncl: Long) = first.coerceAtLeast(lowerBoundIncl)..last
+fun LongRange.coerceAtMost(upperBoundIncl: Long) = first..last.coerceAtMost(upperBoundIncl)
 
 infix fun IntRange.fullyContains(other: IntRange) = other.first in this && other.last in this
 infix fun IntRange.overlaps(other: IntRange) = other.first in this || this.first in other
@@ -483,7 +485,7 @@ fun CharSequence.toLongFromIndex(startAt: Int): Long {
     val isNegative = char == '-'
     if (isNegative) char = this[++currentOffset]
     if (char == '+') char = this[++currentOffset]
-    if (char !in '0'..'9') throw Exception("Invalid digit")
+    if (char !in '0'..'9') throw Exception("Invalid digit in '${this.substring(startAt)}'")
     do {
         value = value * 10 + (char - '0')
         char = if (currentOffset < endAt) this[++currentOffset] else Char.MIN_VALUE
